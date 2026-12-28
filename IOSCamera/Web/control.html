@@ -1,0 +1,56 @@
+<!doctype html><html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IOS Camera · Control iOS</title><style>
+*{box-sizing:border-box}body{margin:0;background:#101b2a;color:#eaf2f8;font:15px system-ui,sans-serif}header{display:flex;align-items:center;gap:12px;padding:16px;background:#19283a;flex-wrap:wrap}h1,h2{margin:0}h1{font-size:21px}h2{font-size:17px;color:#a9c4d0;margin-bottom:12px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;padding:16px;max-width:1200px;margin:auto}section,form{background:#19283a;border:1px solid #354759;border-radius:12px;padding:16px}form{max-width:420px;margin:32px auto}label{display:block;margin:12px 0}input,button,select{font:inherit;color:inherit;background:#101b2a;border:1px solid #496173;border-radius:8px;padding:9px;max-width:100%}input,select{width:100%}input[type=range]{accent-color:#72e6ce;touch-action:none}button{cursor:pointer;background:#205d57;margin:4px 0}a{color:#72e6ce}.preview{height:240px;background:black;position:relative;overflow:hidden}video{position:absolute;left:50%;top:50%;object-fit:contain}small{color:#afc3ce}.error{color:#ff9585} [hidden]{display:none!important}
+</style></head><body><header><img src="/logo.svg" width="38" height="38" alt=""><h1>IOS CAMERA</h1><a href="/screen" target="_blank">Video OBS</a><span id="state">Deconectat</span><span id="error" class="error"></span></header>
+<form id="login"><h2>Conectare</h2><label>Codul de pe iPhone<input id="pin" type="password" inputmode="numeric" maxlength="4" required></label><button>Conectează</button></form>
+<main id="main" hidden><section><h2>Transmisie</h2><div class="preview"><video id="video" muted playsinline autoplay></video></div><p><button id="live">Pornește Camera IP</button> <button id="blank">Stinge ecranul</button></p><small>Imaginea este transmisă cât timp aplicația rămâne deschisă pe iPhone.</small></section>
+<section><h2>Cameră</h2><label>Cameră<select id="camera"></select></label><label>Format<select id="mode"></select></label>
+<label>Zoom <span id="zv"></span><input id="zoom" type="range" step="0.01"></label>
+<label><input id="auto" type="checkbox" style="width:auto"> Expunere automată</label>
+<label>ISO <span id="iv"></span><input id="iso" type="range" step="1"></label>
+<label>Expunere <span id="sv"></span><input id="shutter" type="range" step="0.0001"></label>
+<label>Focus <span id="fv"></span><input id="focus" type="range" min="0" max="1" step="0.01"></label><button id="af">Focus automat</button>
+<label><input id="torch" type="checkbox" style="width:auto"> Lanternă</label></section>
+<section><h2>Camere în rețea</h2><button id="scan">Caută camere</button><p id="scanState"></p><div id="found"></div></section></main>
+<script src="/player.js"></script><script>
+const $=id=>document.getElementById(id);let token='',s=null,player=null,editing=null,queue=Promise.resolve(),signature='';
+async function req(path,opt={}){let r=await fetch(path,{...opt,headers:{Authorization:'Bearer '+token,...(opt.headers||{})}});if(!r.ok){let e=Error(await r.text());e.status=r.status;throw e}return r}
+function command(action,body={}){queue=queue.then(async()=>{try{$('error').textContent='';await req('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,body})})}catch(e){$('error').textContent=e.message}});return queue}
+const config=body=>command('config',body);
+function range(id,min,max,value,disabled=false){let n=$(id);n.min=min;n.max=Math.max(min+Number(n.step),max);n.value=value;n.disabled=disabled}
+function labels(){$('zv').textContent=Number($('zoom').value).toFixed(2)+'×';$('iv').textContent=Math.round(Number($('iso').value));$('sv').textContent=(Number($('shutter').value)*1000).toFixed(2)+' ms';$('fv').textContent=Number($('focus').value).toFixed(2)}
+function setOptions(n,items,value){n.replaceChildren(...items.map(([v,t])=>{let o=document.createElement('option');o.value=v;o.textContent=t;return o}));n.value=value}
+function render(data){s=data;let c=s.config||{},cams=s.cameras||[],cam=cams.find(x=>x.id===c.camera);$('state').textContent=s.direct?'LIVE':'Online';$('live').textContent=s.direct?'Oprește Camera IP':'Pornește Camera IP';$('blank').textContent=s.screenBlank?'Aprinde ecranul':'Stinge ecranul';
+ if(s.direct&&!player){player=LanPlayer($('video'),location.origin,token,(msg,ok)=>{if(!ok){$('error').textContent=msg;setTimeout(()=>{if(player){player.close();player=null;if(s)render(s)}},2500)}})}
+ if(!s.direct&&player){player.close();player=null}if(!cam||editing)return;
+ let sig=JSON.stringify([c,cams]);if(sig===signature)return;signature=sig;
+ setOptions($('camera'),cams.map(x=>[x.id,x.label]),c.camera);setOptions($('mode'),cam.modes.map((m,i)=>[i,m.width+'×'+m.height+' / '+m.fps]),cam.modes.findIndex(m=>m.width===c.width&&m.height===c.height&&m.fps===c.fps));
+ range('zoom',cam.zoomMin,cam.zoomMax,c.zoom);let manual=c.iso>0;$('auto').checked=!manual;
+ range('iso',cam.isoMin,cam.isoMax,manual?c.iso:s.sensorIso,!manual);
+ range('shutter',cam.shutterMin,Math.min(cam.shutterMax,1/c.fps),manual?c.shutter:s.sensorShutter,!manual);
+ range('focus',0,1,c.focus>=0?c.focus:0.5);$('torch').checked=!!c.torch;$('torch').disabled=!cam.torch;labels();
+}
+['zoom','iso','shutter','focus'].forEach(id=>{let n=$(id),timer=null,last=0;
+ const send=()=>{let v=Number(n.value);if(id==='iso'||id==='shutter')config({iso:Number($('iso').value),shutter:Number($('shutter').value)});else config({[id]:v})};
+ n.onpointerdown=()=>editing=n;n.oninput=()=>{editing=n;labels();let delay=90-(Date.now()-last);if(delay<=0){last=Date.now();send()}else{clearTimeout(timer);timer=setTimeout(()=>{last=Date.now();send()},delay)}};
+ n.onchange=()=>{clearTimeout(timer);send();editing=null;signature=''};n.onblur=()=>{if(editing===n)editing=null};
+ n.addEventListener('wheel',e=>{e.preventDefault();let step=Number(n.step)||1;n.value=Number(n.value)+(e.deltaY<0?1:-1)*step*Math.max(1,Math.round((Number(n.max)-Number(n.min))/step/100));n.dispatchEvent(new Event('input'));n.dispatchEvent(new Event('change'))},{passive:false});
+ let center=null;const mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
+ n.addEventListener('touchstart',e=>{if(e.touches.length===2){center=mid(e.touches);e.preventDefault()}},{passive:false});
+ n.addEventListener('touchmove',e=>{if(!center||e.touches.length!==2)return;e.preventDefault();let p=mid(e.touches),dx=p[0]-center[0],dy=p[1]-center[1],d=Math.abs(dx)>Math.abs(dy)?dx:-dy;n.value=Number(n.value)+d/Math.max(1,n.clientWidth)*(Number(n.max)-Number(n.min));center=p;n.dispatchEvent(new Event('input'))},{passive:false});
+ n.addEventListener('touchend',()=>{if(center){center=null;n.dispatchEvent(new Event('change'))}});
+});
+$('camera').onchange=()=>{let cam=s.cameras.find(c=>c.id===$('camera').value),m=cam?.modes[0];if(m)config({camera:cam.id,...m})};
+$('mode').onchange=()=>{let cam=s.cameras.find(c=>c.id===s.config.camera);if(cam)config(cam.modes[Number($('mode').value)])};
+$('auto').onchange=()=>{if($('auto').checked)config({iso:0,shutter:0});else config({iso:Number($('iso').value),shutter:Number($('shutter').value)})};
+$('torch').onchange=()=>config({torch:$('torch').checked});$('af').onclick=()=>config({focus:-1});
+$('live').onclick=()=>command('direct',{enabled:!s.direct});$('blank').onclick=()=>command('screen',{blank:!s.screenBlank});
+$('scan').onclick=async()=>{let status=$('scanState');status.textContent='Caut camere…';$('found').replaceChildren();try{let data=await(await req('/api/discover')).json();status.textContent=data.cameras.length+' camere';data.cameras.forEach(c=>{
+ let row=document.createElement('p'),name=document.createElement('strong'),pin=document.createElement('input'),button=document.createElement('button');name.textContent=c.ip+(c.live?' · LIVE':' · Online');pin.type='password';pin.inputMode='numeric';pin.maxLength=4;pin.placeholder='Cod de 4 cifre';button.textContent='Deschide controlul';row.append(name,pin,button);$('found').append(row);
+ button.onclick=async()=>{let tab=window.open('about:blank','_blank');if(!tab){status.textContent='Permite file noi.';return}tab.opener=null;try{let r=await fetch('http://'+c.ip+':8080/api/pair',{method:'POST',headers:{Authorization:'Bearer '+pin.value}});if(!r.ok)throw Error();let p=await r.json();tab.location.href='http://'+c.ip+':8080/#pair='+p.ticket;pin.value=''}catch(e){tab.close();status.textContent='Cod invalid sau cameră indisponibilă.'}};
+ })}catch(e){status.textContent='Căutare eșuată.'}};
+async function poll(){try{render(await(await req('/api/status')).json())}catch(e){if(e.status===401||e.status===429){sessionStorage.removeItem('ioscamera-token');$('login').hidden=false;$('main').hidden=true;$('error').textContent='Cod invalid sau prea multe încercări.';return}}setTimeout(poll,750)}
+async function connect(){token=$('pin').value.trim();try{let data=await(await req('/api/status')).json();sessionStorage.setItem('ioscamera-token',token);$('login').hidden=true;$('main').hidden=false;$('error').textContent='';render(data);poll()}catch(e){$('error').textContent='Conectare refuzată.'}}
+$('login').onsubmit=e=>{e.preventDefault();connect()};
+(async()=>{let ticket=new URLSearchParams(location.hash.slice(1)).get('pair');if(ticket){history.replaceState(null,'',location.pathname);try{let r=await fetch('/api/pair/exchange',{method:'POST',headers:{Authorization:'Pair '+ticket}});if(!r.ok)throw Error();$('pin').value=(await r.json()).token;connect()}catch(e){$('error').textContent='Bilet expirat. Introdu codul.'}}else if(sessionStorage.getItem('ioscamera-token')){$('pin').value=sessionStorage.getItem('ioscamera-token');connect()}})();
+</script></body></html>

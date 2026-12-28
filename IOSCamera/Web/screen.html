@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IOS Camera · Video</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#edf3f7;font:16px system-ui}
+#stage{position:fixed;inset:0;overflow:hidden;background:#000}
+video{position:absolute;left:50%;top:50%;object-fit:contain;transform-origin:center}
+#login{position:fixed;inset:0;display:grid;place-items:center;background:#101419}
+form{background:#1b222b;border:1px solid #344452;border-radius:12px;padding:22px;max-width:420px;width:90%}
+input,button{font:inherit;padding:10px;border-radius:7px;color:inherit;border:1px solid #465766;background:#101419}
+input{width:100%;margin:10px 0}button{background:#247b55;cursor:pointer;width:100%}#message{color:#ffaaaa} [hidden]{display:none!important}
+</style></head><body>
+<div id="stage"><video id="video" muted playsinline autoplay></video></div>
+<div id="login"><form id="connect"><strong>Conectare cameră</strong>
+<label>Tokenul afișat pe telefon<input id="token" type="password" autocomplete="current-password" required></label>
+<button>Conectează video</button><p id="message"></p></form></div>
+<script src="/player.js"></script>
+<script>
+const $=id=>document.getElementById(id);let player=null;
+function start(token){
+ if(player)player.close();
+ $('message').textContent='Conectare…';
+ player=LanPlayer($('video'),location.origin,token,(msg,ok)=>{
+  if(!ok){$('login').hidden=false;$('message').textContent=msg;return}
+  sessionStorage.setItem('ioscamera-token',token);
+ });
+}
+$('video').addEventListener('playing',()=>{$('login').hidden=true;$('message').textContent=''});
+$('connect').onsubmit=e=>{e.preventDefault();start($('token').value.trim())};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){
+ if(player)player.close();player=null;sessionStorage.removeItem('ioscamera-token');$('token').value='';$('login').hidden=false;$('message').textContent='';
+}});
+const saved=sessionStorage.getItem('ioscamera-token');if(saved){$('token').value=saved;start(saved)}
+</script></body></html>
