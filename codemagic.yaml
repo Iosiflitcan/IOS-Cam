@@ -1,0 +1,32 @@
+workflows:
+  ios-simulator:
+    name: iOS Simulator (fără semnare)
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build simulator
+        script: |
+          set -e
+          xcodebuild -project IOSCamera.xcodeproj -scheme IOSCamera \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/simulator \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+    artifacts:
+      - build/simulator/Build/Products/Release-iphonesimulator/*.app
+
+  ios-adhoc:
+    name: iPhone IPA Ad Hoc (necesită semnare Apple)
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: ad_hoc
+        bundle_identifier: local.ioscamera.app
+    scripts:
+      - name: Configurează semnarea
+        script: xcode-project use-profiles
+      - name: Construiește IPA
+        script: |
+          xcode-project build-ipa --project IOSCamera.xcodeproj --scheme IOSCamera
+    artifacts:
+      - build/ios/ipa/*.ipa

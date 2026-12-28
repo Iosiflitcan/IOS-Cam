@@ -29,3 +29,9 @@ Codul și HTTP-ul local oferă protecție limitată. Folosește o rețea privat�
 ## Verificare
 
 Fluxul GitHub Actions **iOS build** compilează proiectul pentru simulator fără semnare. Un IPA instalabil necesită semnare cu o echipă Apple și un dispozitiv sau o metodă de distribuție autorizată.
+
+## Codemagic
+
+Fișierul `codemagic.yaml` oferă două fluxuri. **iOS Simulator** verifică compilarea fără semnare. **iPhone IPA Ad Hoc** produce un IPA pentru dispozitive înregistrate, după configurarea semnării în Codemagic.
+
+Pentru IPA, configurează în Codemagic un certificat Apple Distribution și un profil Ad Hoc pentru `local.ioscamera.app`, care include UDID-ul iPhone-ului. Dacă folosești alt identificator, schimbă-l atât în proiectul Xcode, cât și în `codemagic.yaml`. Codemagic poate gestiona certificatele prin integrarea cu Apple Developer Portal. Sunt necesare accesul la programul Apple Developer și permisiunile corespunzătoare. Pornește manual fluxul Ad Hoc pe ramura `ios` și descarcă IPA-ul din artefacte după o compilare reușită.
