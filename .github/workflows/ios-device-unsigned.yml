@@ -1,0 +1,32 @@
+name: iPhone IPA for AltStore
+
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iPhone without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -project IOSCamera.xcodeproj -scheme IOSCamera \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA for local signing
+        run: |
+          set -euo pipefail
+          mkdir -p build/package/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/IOSCamera.app build/package/Payload/
+          cd build/package
+          /usr/bin/zip -qry ../IOS-Camera-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IOS-Camera-iPhone-unsigned
+          path: build/IOS-Camera-unsigned.ipa
+          if-no-files-found: error
